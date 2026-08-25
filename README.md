@@ -46,17 +46,6 @@ experiments/  Executable Python versions of the notebooks
 tools/        Notebook cleaning and conversion utilities
 ```
 
-## Convert a local notebook
-
-The source notebooks are kept outside Git. To clean and convert one locally:
-
-```bash
-python tools/clean_notebooks.py notebooks/water_tank_underflow.ipynb
-python tools/convert_notebooks.py \
-  notebooks/water_tank_underflow.ipynb \
-  experiments/water_tank_underflow.py
-```
-
 The automated repository check verifies that all published Python files compile.
 
 ## Reproducibility notes
