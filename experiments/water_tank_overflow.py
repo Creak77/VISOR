@@ -1,17 +1,39 @@
-# Generated from water_tank_overflow.ipynb. Edit the notebook or this script, then keep both in sync.
+"""Train PPO and DDPG agents that drive a water tank toward overflow."""
 
-# %% [markdown]
-# # Environment
+# Environment
 #
 # We use `gymnasium` library to create a water tank environment.
 
-# %%
-# Dependencies are declared in pyproject.toml.
+# Dependencies are declared in requirements.txt.
 
-# %%
+from pathlib import Path
+import random
+
 import gymnasium as gym
 from gymnasium import spaces
+import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
+import torch
+from torch import nn
+
+from stable_baselines3 import DDPG, PPO
+from stable_baselines3.common.logger import configure
+from stable_baselines3.common.noise import NormalActionNoise
+
+
+SEED = 1
+OUTPUT_DIR = Path("outputs/water_tank_overflow")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def normalize(values):
+    """Scale an array to [0, 1] without dividing by zero."""
+    values = np.asarray(values)
+    value_range = np.ptp(values)
+    if value_range == 0:
+        return np.zeros_like(values, dtype=float)
+    return (values - np.min(values)) / value_range
 
 class WaterTankEnv(gym.Env):
 
@@ -38,10 +60,10 @@ class WaterTankEnv(gym.Env):
 
         self.reset()
 
-    def reset(self, seed=None, options=None):
+    def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
 
-        self.h = 0.8*np.random.rand(1,)[0]+0.1
+        self.h = float(self.np_random.uniform(0.1, 0.9))
         self.step_count = 0
 
         return np.array([self.h], dtype=np.float32), {}
@@ -71,10 +93,8 @@ class WaterTankEnv(gym.Env):
             {}
         )
 
-# %% [markdown]
-# ## Environment Check
+# Environment Check
 
-# %%
 env = WaterTankEnv()
 
 obs, _ = env.reset()
@@ -83,17 +103,15 @@ for i in range(10):
     obs, reward, done, trunc, _ = env.step([0.1])
     print(obs, reward, done)
 
-# %% [markdown]
-# ## Run Policy on Environment
+# Run Policy on Environment
 #
 # Helper function that take a RL agent `model` and simulates the environment under its actions.
 
-# %%
-def run_policy(model):
+def run_policy(model, seed=SEED):
 
     env = WaterTankEnv()
 
-    obs, _ = env.reset()
+    obs, _ = env.reset(seed=seed)
 
     heights = []
     actions = []
@@ -116,19 +134,13 @@ def run_policy(model):
 
     return heights, actions
 
-# %% [markdown]
-# # RL Agents
+# RL Agents
 #
 # Training a PPO and DDPG agents.
 
-# %% [markdown]
-# ## Actor-Critic Architectures
+# Actor-Critic Architectures
 #
 # The actor-critic architectures for the RL agents.
-
-# %%
-import torch as th
-from torch import nn
 
 policy_kwargs = dict(
     activation_fn=nn.ReLU,
@@ -138,21 +150,9 @@ policy_kwargs = dict(
     )
 )
 
-# %% [markdown]
-# ## PPO
+# PPO
 
-# %% [markdown]
-# ### PPO Training
-
-# %%
-from stable_baselines3 import PPO
-from stable_baselines3.common.logger import configure
-
-import random
-import numpy as np
-import torch
-
-SEED = 1
+# PPO Training
 
 random.seed(SEED)
 np.random.seed(SEED)
@@ -162,9 +162,9 @@ torch.cuda.manual_seed_all(SEED)
 torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 
-log_path = "./ppo_logs"
+log_path = OUTPUT_DIR / "ppo_logs"
 
-ppo_logger = configure(log_path, ["stdout", "csv", "tensorboard"])
+ppo_logger = configure(str(log_path), ["stdout", "csv", "tensorboard"])
 
 env = WaterTankEnv()
 env.reset(seed=SEED)
@@ -186,13 +186,9 @@ ppo_model.set_logger(ppo_logger)
 
 ppo_model.learn(total_timesteps=50000)
 
-ppo_model.save("ppo_tank")
+ppo_model.save(str(OUTPUT_DIR / "ppo_tank"))
 
-# %% [markdown]
-# ### PPO Learned Policy Simulation
-
-# %%
-import matplotlib.pyplot as plt
+# PPO Learned Policy Simulation
 
 heights, actions = run_policy(ppo_model)
 
@@ -212,14 +208,12 @@ plt.xlabel("Time Step", fontsize=12)
 plt.ylabel("Tank Height", fontsize=12)
 plt.grid()
 
-plt.savefig('water_ppo_overflow_simulation.pdf', format="pdf", dpi=300)
+plt.savefig(OUTPUT_DIR / "water_ppo_overflow_simulation.pdf", format="pdf", dpi=300)
 
 plt.show()
 
-# %% [markdown]
-# ### PPO Learned Actor Policy
+# PPO Learned Actor Policy
 
-# %%
 states = np.linspace(0,1,200)
 
 actions = []
@@ -242,18 +236,12 @@ plt.title("Learned PPO Policy")
 plt.grid()
 plt.show()
 
-# %% [markdown]
-# ### PPO Training Curve
+# PPO Training Curve
 
-# %%
-import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("./ppo_logs/progress.csv")
+df = pd.read_csv(log_path / "progress.csv")
 
 print(df.columns)
 
-# %%
 plt.figure(figsize=(8,4))
 
 plt.plot(
@@ -264,12 +252,11 @@ plt.plot(
 plt.xlabel("Timesteps")
 plt.ylabel("Mean Episode Reward")
 plt.grid(True)
+plt.savefig(OUTPUT_DIR / "water_ppo_overflow_learning_curve.pdf", format="pdf", dpi=300)
 plt.show()
 
-# %% [markdown]
-# ### PPO Learned Value Function
+# PPO Learned Value Function
 
-# %%
 critic = ppo_model.policy.predict_values
 
 states = np.linspace(0,1,200)
@@ -280,7 +267,7 @@ with torch.no_grad():
 
     for h in states:
 
-        obs = torch.tensor([[h]],dtype=torch.float32)
+        obs = torch.tensor([[h]], dtype=torch.float32, device=ppo_model.device)
 
         value = critic(obs)
 
@@ -296,14 +283,13 @@ plt.ylabel("State Value")
 
 plt.grid(True)
 
-plt.savefig('water_ddpg_overflow_critic_value_function.pdf', format="pdf", dpi=300)
+plt.savefig(OUTPUT_DIR / "water_ppo_overflow_critic_value_function.pdf", format="pdf", dpi=300)
 
 plt.show()
 
-# %%
 # fault_proximity = ( ( np.exp(values)-np.exp(np.min(values)) ) / ( np.exp(np.max(values))-np.exp(np.min(values)) ) )
 
-fault_proximity = ( ( (values)-(np.min(values)) ) / ( (np.max(values))-(np.min(values)) ) )
+fault_proximity = normalize(values)
 
 plt.figure(figsize=(7,5))
 plt.plot(states,fault_proximity**10,lw=3)
@@ -313,27 +299,23 @@ plt.ylabel("Fault Proximity", fontsize=12)
 
 plt.grid(True)
 
-plt.savefig('water_ppo_overflow_fault_proximity.pdf', format="pdf", dpi=300)
+plt.savefig(OUTPUT_DIR / "water_ppo_overflow_fault_proximity.pdf", format="pdf", dpi=300)
 
 plt.show()
 
-# %% [markdown]
-# ## DDPG
+# DDPG
 
-# %% [markdown]
-# ### DDPG Training
+# DDPG Training
 
-# %%
-from stable_baselines3 import DDPG
-from stable_baselines3.common.noise import NormalActionNoise
-from stable_baselines3.common.logger import configure
-from torch import nn
-import numpy as np
+env = WaterTankEnv()
+env.reset(seed=SEED)
+env.action_space.seed(SEED)
+env.observation_space.seed(SEED)
 
-log_path = "./ddpg_logs"
+log_path = OUTPUT_DIR / "ddpg_logs"
 
 logger = configure(
-    log_path,
+    str(log_path),
     ["stdout", "csv", "tensorboard"]
 )
 
@@ -356,6 +338,8 @@ policy_kwargs = dict(
 ddpg_model = DDPG(
     "MlpPolicy",
     env,
+
+    seed=SEED,
 
     learning_rate=3e-4,
 
@@ -387,13 +371,9 @@ ddpg_model.learn(
     progress_bar=True
 )
 
-ddpg_model.save("ddpg_tank")
+ddpg_model.save(str(OUTPUT_DIR / "ddpg_tank"))
 
-# %% [markdown]
-# ### DDPG Learned Policy Simulation
-
-# %%
-import matplotlib.pyplot as plt
+# DDPG Learned Policy Simulation
 
 heights, actions = run_policy(ddpg_model)
 
@@ -413,15 +393,13 @@ plt.xlabel("Time Step", fontsize=12)
 plt.ylabel("Tank Height", fontsize=12)
 plt.grid()
 
-plt.savefig('water_ddpg_overflow_simulation.pdf', format="pdf", dpi=300)
+plt.savefig(OUTPUT_DIR / "water_ddpg_overflow_simulation.pdf", format="pdf", dpi=300)
 
 
 plt.show()
 
-# %% [markdown]
-# ### DDPG Learned Policy
+# DDPG Learned Policy
 
-# %%
 states = np.linspace(0,1,200)
 
 actions = []
@@ -440,17 +418,11 @@ plt.plot(states, actions)
 
 plt.xlabel("Tank Height")
 plt.ylabel("Control Action")
-plt.title("Learned PPO Policy")
+plt.title("Learned DDPG Policy")
 plt.grid()
 plt.show()
 
-# %% [markdown]
-# ### DDPG Learned Q-value
-
-# %%
-import numpy as np
-import matplotlib.pyplot as plt
-import torch
+# DDPG Learned Q-value
 
 critic = ddpg_model.critic
 
@@ -465,11 +437,11 @@ with torch.no_grad():
 
     for i, a in enumerate(actions):
 
-        action = torch.tensor([[a]], dtype=torch.float32)
+        action = torch.tensor([[a]], dtype=torch.float32, device=ddpg_model.device)
 
         for j, h in enumerate(heights):
 
-            state = torch.tensor([[h]], dtype=torch.float32)
+            state = torch.tensor([[h]], dtype=torch.float32, device=ddpg_model.device)
 
             q = critic(state, action)
 
@@ -498,11 +470,8 @@ plt.colorbar(im, label="Q-value")
 plt.tight_layout()
 plt.show()
 
-# %%
-fault_proximity = ( ( np.exp(Q)-np.exp(np.min(Q)) ) / ( np.exp(np.max(Q))-np.exp(np.min(Q)) ) )
-
 # Normalize
-fault_proximity = (Q - np.min(Q)) / (np.max(Q) - np.min(Q))
+fault_proximity = normalize(Q)
 
 # Nonlinear emphasis
 fault_proximity = fault_proximity**5
@@ -548,6 +517,6 @@ plt.colorbar(im)
 
 plt.tight_layout()
 
-plt.savefig('water_ddpg_overflow_fault_proximity_heatmap.pdf', format="pdf", dpi=300)
+plt.savefig(OUTPUT_DIR / "water_ddpg_overflow_fault_proximity_heatmap.pdf", format="pdf", dpi=300)
 
 plt.show()

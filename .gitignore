@@ -29,6 +29,11 @@ events.out.tfevents.*
 # Source notebooks are kept locally and are not published
 notebooks/
 
+# Internal notebook-conversion utilities and local automation
+tools/
+.github/workflows/
+
 # Generated plots
 /*.pdf
 /*.eps
+outputs/

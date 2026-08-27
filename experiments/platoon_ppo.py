@@ -1,85 +1,37 @@
-# Generated from platoon_rl_ppo_ddpg.ipynb. Edit the notebook or this script, then keep both in sync.
+"""Train a PPO agent to control the lead vehicle in a three-car platoon.
 
-# %% [markdown]
-# # 3-Car Platoon RL Environment (PPO & DDPG)
-#
-# An RL agent controls the **acceleration of the front car**. The middle and rear
-# cars run fixed **LQR-based ACC controllers** with delayed relative-state
-# feedback (0.25 s for the middle car, 1 s for the rear car).
-#
-# ## Design choices made to fill in gaps in the spec
-#
-# The prompt fully specifies the dynamics, the two ACC controllers, the
-# saturation/anti-reverse logic, the delays, the crash condition and the reward
-# formula shape. A few implementation details were not fully pinned down, so
-# here is exactly what this notebook assumes — change them if you intended
-# something else:
-#
-# 1. **Sign of the ACC law.** `lqr(A,B,Q,R)` with `A=[0,1;0,0]`, `B=[0;-1]`
-#    returns `K` such that the *stabilizing* control law, once you undo the
-#    sign flip baked into `B`, is `a = +K @ e` (not `-K @ e`), where
-#    `e = [25*t_gap, 0] - [relative position; relative velocity]`. This is the
-#    standard trick used so the gain can be applied directly to the error
-#    without an extra minus sign. This notebook uses `a2 = K2 @ e_mid` and
-#    `a3 = K3 @ e_rear`.
-# 2. **Simulation / delay resolution.** The RL agent acts every `Ts = 0.2 s`
-#    (zero-order hold). Internally the environment integrates with a finer
-#    step `dt = 0.05 s` (4 sub-steps per RL step) so that the 0.25 s and 1 s
-#    delays land on exact sample boundaries (5 and 20 sub-steps). The ACC
-#    controllers and the front-car speed/reverse limiter are re-evaluated
-#    every sub-step (0.05 s); the RL action itself is held constant (ZOH)
-#    over the full 0.2 s.
-# 3. **Delay buffer initialization.** Before enough history exists, the
-#    delayed relative-state term uses the initial relative state (equivalent
-#    to a Simulink `Transport Delay` block with its initial output set to the
-#    IC).
-# 4. **`Dcar1to2` / `Dcar2to3` in the reward.** Interpreted as the *absolute
-#    gap-tracking error* at the end of each RL step:
-#    `D12 = |gap12 - 25*t_gap1|`, `D23 = |gap23 - 25*t_gap2|`, giving
-#    `reward = (-D12 - D23) / 50 / 40` exactly as specified — no extra shaping
-#    or crash penalty was added, so you may want to add one (a commented-out
-#    line shows where).
-# 5. **Observation vector.** The raw state `x` (absolute displacement of each
-#    car) grows unboundedly over the 40 s episode (cars travel hundreds of
-#    meters), which is a poor RL feature. Instead the observation is
-#    `[gap12_error, v1, v2, v1-v2, gap23_error, v3, v2-v3]` — translation
-#    invariant and bounded. Swap in raw `x` in `_get_obs()` if you specifically
-#    need it.
-# 6. **Middle/rear "cannot reverse".** Only the lower-bound clause of the
-#    given `fcn` is applied to cars 2 and 3 (`v<=0 -> a=max(0,a)`), since no
-#    120 km/h-style upper limit was given for them (their own acceleration
-#    saturation `[-8,2]` / `[-7.1,2]` already caps how fast they can go).
-#
-# Run the cells top to bottom. Training 400k timesteps per agent takes
-# roughly 10-25 minutes on a Colab CPU runtime; use a GPU runtime if you want
-# it faster for DDPG (PPO here is small enough CPU is usually fine).
+The middle and rear vehicles use delayed LQR-based adaptive-cruise controllers.
+The PPO action is held for 0.2 seconds while the plant integrates at 0.05-second
+substeps. Relative-state delays are 0.25 seconds and 0.75 seconds.
+"""
 
-# %%
-# Dependencies are declared in pyproject.toml.
+# Dependencies are declared in requirements.txt.
 
-# %% [markdown]
-# # Environment
+# Environment
 
-# %% [markdown]
-# ## Constants
+# Constants
 
-# %%
-import numpy as np
-import matplotlib.pyplot as plt
 from collections import deque
+from pathlib import Path
+import random
 
 import gymnasium as gym
 from gymnasium import spaces
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 from scipy.linalg import solve_continuous_are
+import torch
 
-from stable_baselines3 import PPO, DDPG
-from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+from stable_baselines3 import PPO
 from stable_baselines3.common.env_checker import check_env
-from stable_baselines3.common.noise import NormalActionNoise
-from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.logger import configure
 
-# %%
 # ============================== Constants ==============================
+SEED = 0
+OUTPUT_DIR = Path("outputs/platoon_ppo")
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
 TS        = 0.2                    # RL agent sample time (s)
 N_SUB     = 4                       # internal integration sub-steps per RL step
 DT_SUB    = TS / N_SUB              # 0.05 s
@@ -88,13 +40,13 @@ MAX_STEPS = int(round(EPISODE_TIME / TS))   # 200
 
 T_GAP1 = 2.0
 T_GAP2 = 2.0
-DESIRED_GAP12 = 25 * T_GAP1          # front-middle desired gap (m) = 37.5
+DESIRED_GAP12 = 25 * T_GAP1          # front-middle desired gap (m) = 50.0
 DESIRED_GAP23 = 25 * T_GAP2          # middle-rear desired gap (m)  = 50.0
 
 DELAY1 = 0.25   # s, front->middle relative-state delay
 DELAY2 = 0.75   # s, middle->rear relative-state delay
 DELAY1_STEPS = round(DELAY1 / DT_SUB)   # 5
-DELAY2_STEPS = round(DELAY2 / DT_SUB)   # 20
+DELAY2_STEPS = round(DELAY2 / DT_SUB)   # 15
 
 A1_MIN, A1_MAX = -9.2, 2.0     # front car (RL action) accel limits
 A2_MIN, A2_MAX = -8.0, 2.0     # middle car accel limits
@@ -120,12 +72,8 @@ Q2 = np.diag([1/distanceq**2, 1/speedq**2])
 R2 = np.array([[1/accelerationq**2]])
 K2 = _lqr(A_sub, B_sub, Q2, R2)          # shape (1,2)
 
-# ---- rear car ACC controller ----
-distanceq, speedq, accelerationq = 1.0, 10.0, 0.5
-Q3 = np.diag([1/distanceq**2, 1/speedq**2])
-R3 = np.array([[1/accelerationq**2]])
-K3 = _lqr(A_sub, B_sub, Q3, R3)          # shape (1,2)
-K3 = K2
+# Preserve the reported setup, where both follower vehicles use the same gain.
+K3 = K2.copy()
 
 print("K2 (middle car) =", K2)
 print("K3 (rear car)   =", K3)
@@ -144,24 +92,15 @@ def _speed_limit(v, a):
         a = max(0.0, a)
     return a
 
-# %% [markdown]
-# ## Gym Env
+# Gym Env
 
-# %%
-def random_env_initial():
-    # v0front = (80 + 30*np.random.rand())/3.6; #m/s
-    # v0mid = v0front - 10*np.random.rand()/3.6;
-    # v0rear = v0mid - 10*np.random.rand()/3.6;
+def initial_state():
+    v0front = 80 / 3.6
+    v0mid = 80 / 3.6
+    v0rear = 80 / 3.6
 
-    v0front = 80/3.6;
-    v0mid = 80/3.6;
-    v0rear = 80/3.6;
-
-    # tgap1 = 1*np.random.rand()+4;
-    # tgap2 = tgap1 + 1*np.random.rand()+4;
-
-    tgap1 = 2;
-    tgap2 = 2+2;
+    tgap1 = 2
+    tgap2 = 4
 
     x0 = np.array([25*tgap2,            # initial position for front car (m)
                   v0front,              # initial velocity for front car (m/s)
@@ -191,9 +130,9 @@ class PlatoonEnv(gym.Env):
         self.observation_space = spaces.Box(low=low, high=high, dtype=np.float32)
         self.reset()
 
-    def reset(self, *, seed=None):
+    def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        self.x = random_env_initial()
+        self.x = initial_state()
         self.t_step = 0
 
         rel12_0 = np.array([self.x[0]-self.x[2], self.x[1]-self.x[3]])
@@ -264,26 +203,27 @@ class PlatoonEnv(gym.Env):
         terminated = bool(crash or all_cars_stopped)
         truncated = bool(self.t_step >= MAX_STEPS)
 
-        reward = (v1 + 5*max(v2-v1, v3-v2, 0))/(min(gap12, gap23)-3)
-        reward = -2*np.exp(-reward)
         if crash:
+            # Positive crash reward is retained to reproduce the reported setup.
             reward = 200.0
+        else:
+            risk_score = (v1 + 5 * max(v2 - v1, v3 - v2, 0)) / (
+                min(gap12, gap23) - 3
+            )
+            reward = -2 * np.exp(-risk_score)
 
         info = {"gap12": gap12, "gap23": gap23, "v1": v1, "v2": v2, "v3": v3, "a1": a1, "a2": a2, "a3": a3}
         return self._get_obs(), reward, terminated, truncated, info
 
-# %%
 env = PlatoonEnv()
 check_env(env, warn=True)
 obs, info = env.reset()
 print("initial obs:", obs)
 print("MAX_STEPS:", MAX_STEPS, " DELAY1_STEPS:", DELAY1_STEPS, " DELAY2_STEPS:", DELAY2_STEPS)
 
-# %% [markdown]
-# ## Roulout Simulator (No Policy)
+# Rollout Simulator (No Policy)
 
-# %%
-def rollout(policy_fn, seed=0):
+def scripted_rollout(seed=0):
     env = PlatoonEnv()
     obs, _ = env.reset(seed=seed)
     log = {"gap12": [], "gap23": [], "v1": [], "v2": [], "v3": [], "reward": [], "a1": [], "a2": [], "a3": []}
@@ -292,9 +232,12 @@ def rollout(policy_fn, seed=0):
     t = 0
     while not done:
 
-        if t < 50: a = [0]
-        elif t < 150: a = [2]
-        else: a = [-9.2]
+        if t < 50:
+            a = [0]
+        elif t < 150:
+            a = [2]
+        else:
+            a = [-9.2]
         t += 1
 
         obs, r, term, trunc, info = env.step(a)
@@ -304,7 +247,7 @@ def rollout(policy_fn, seed=0):
         done = term or trunc
     return log
 
-log = rollout(lambda obs, env: env.action_space.sample(), seed=np.random.randint(low=0,high=100))
+log = scripted_rollout(seed=SEED)
 
 fig, axs = plt.subplots(2, 2, figsize=(8, 8))
 axs[0,0].plot(log["gap12"], label="gap 1-2")
@@ -330,16 +273,8 @@ plt.tight_layout(); plt.show()
 
 print("episode length:", len(log["reward"]), " total reward:", sum(log["reward"]))
 
-# %% [markdown]
-# # PPO Agent
+# PPO Agent
 
-# %%
-import random
-import numpy as np
-import torch
-from stable_baselines3.common.logger import configure
-
-SEED = 0
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
@@ -348,13 +283,14 @@ torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 
 
-log_path = "./ppo_logs"
-ppo_logger = configure(log_path, ["stdout", "csv", "tensorboard"])
+log_path = OUTPUT_DIR / "ppo_logs"
+ppo_logger = configure(str(log_path), ["stdout", "csv", "tensorboard"])
 
 
 ppo_model = PPO(
     "MlpPolicy",
     env,
+    seed=SEED,
     learning_rate=3e-4,
     gamma=0.995,
     gae_lambda=0.98,
@@ -375,25 +311,17 @@ ppo_model = PPO(
 
 ppo_model.set_logger(ppo_logger)
 
-# %%
 PPO_TIMESTEPS = 500_000
 ppo_model.learn(total_timesteps=PPO_TIMESTEPS)
 
-ppo_model.save("ppo_platoon")
-# ppo_vec_env.save("ppo_platoon_vecnormalize.pkl")
+ppo_model.save(str(OUTPUT_DIR / "ppo_platoon"))
 
-# %% [markdown]
-# ## Training Plots
+# Training Plots
 
-# %%
-import pandas as pd
-import matplotlib.pyplot as plt
-
-df = pd.read_csv("./ppo_logs/progress.csv")
+df = pd.read_csv(log_path / "progress.csv")
 
 print(df.columns)
 
-# %%
 plt.figure(figsize=(8,4))
 
 plt.plot(
@@ -405,14 +333,12 @@ plt.xlabel("Timesteps")
 plt.ylabel("Mean Episode Reward")
 plt.grid(True)
 
-plt.savefig(f"visor_platoon_training.pdf", format="pdf")
+plt.savefig(OUTPUT_DIR / "visor_platoon_training.pdf", format="pdf")
 plt.show()
 
-# %% [markdown]
-# ## Policy Rollout Simulator
+# Policy Rollout Simulator
 
-# %%
-def rollout(policy_fn, seed=0):
+def policy_rollout(policy, seed=0):
     env = PlatoonEnv()
     obs, _ = env.reset(seed=seed)
     log = {"gap12": [], "gap23": [], "v1": [], "v2": [], "v3": [], "reward": [], "a1": [], "a2": [], "a3": []}
@@ -420,7 +346,7 @@ def rollout(policy_fn, seed=0):
 
     t = 0
     while not done:
-        a, _ = policy_fn.predict(obs, deterministic=True)
+        a, _ = policy.predict(obs, deterministic=True)
 
         obs, r, term, trunc, info = env.step(a)
         for k in ("gap12", "gap23", "v1", "v2", "v3", "a1", "a2", "a3"):
@@ -429,7 +355,7 @@ def rollout(policy_fn, seed=0):
         done = term or trunc
     return log
 
-log = rollout(ppo_model, seed=13)
+log = policy_rollout(ppo_model, seed=13)
 
 fig, axs = plt.subplots(2, 2, figsize=(8, 8))
 axs[0,0].plot(log["gap12"], label="gap 1-2")
@@ -455,16 +381,9 @@ plt.tight_layout(); plt.show()
 
 print("episode length:", len(log["reward"]), " total reward:", sum(log["reward"]))
 
-# %%
 len(log['v1'])
 
-# %% [markdown]
-# ## PPO Learned Value Function
-
-# %%
-import numpy as np
-import torch
-from stable_baselines3 import PPO
+# PPO Learned Value Function
 
 env = PlatoonEnv()  # direct environment, no VecNormalize
 
@@ -505,7 +424,6 @@ v_max = np.max(values)
 print("Global critic value minimum:", v_min)
 print("Global critic value maximum:", v_max)
 
-# %%
 # --- Function to plot critic heatmap ---
 def plot_critic_heatmap(v1, v2, v3, v_min, v_max, scatter_x=None, scatter_y=None, t_snapshot=None,
                         N=20, gap_range=(0, 60)):
@@ -530,7 +448,7 @@ def plot_critic_heatmap(v1, v2, v3, v_min, v_max, scatter_x=None, scatter_y=None
                      cmap="viridis", vmin=0, vmax=1)
     cs = ax.contour(G12, G23, rp, levels=10, colors="k", linewidths=0.4, alpha=0.5)
 
-    if scatter_x and scatter_y:
+    if scatter_x is not None and scatter_y is not None:
       ax.scatter(scatter_x, scatter_y,
             marker='x', s=120, c='white', linewidths=2)
 
@@ -538,43 +456,39 @@ def plot_critic_heatmap(v1, v2, v3, v_min, v_max, scatter_x=None, scatter_y=None
 
     ax.set_xlabel("Middle to front (m)", fontsize=14)
     ax.set_ylabel("Rear to middle (m)", fontsize=14)
-    if t_snapshot:
+    if t_snapshot is not None:
       ax.set_title(f"${t_snapshot:.1f}$ s: $v_f={v1:.2f}, v_m={v2:.2f}, v_r={v3:.2f}$ m/s")
     else:
       ax.set_title(f"$v_f={v1:.2f}, v_m={v2:.2f}, v_r={v3:.2f}$ m/s")
 
-    cbar = fig.colorbar(cf, ax=ax)
+    fig.colorbar(cf, ax=ax)
     cf.set_clim(0, 1)
 
     plt.tight_layout()
 
-    plt.savefig(f"visor_platoon_heatmap_t{t_snapshot:.0f}.pdf", format="pdf")
+    plt.savefig(OUTPUT_DIR / f"visor_platoon_heatmap_t{t_snapshot:.0f}.pdf", format="pdf")
     plt.show()
 
     return
 
 # --- Example usage ---
-print(len(log['v1']))
-# First, find global maximum for reference
-t = 1
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
-t = 20
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
-t = 35
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
-t = 40
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
-t = 47
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
-t = 48
-plot_critic_heatmap(log['v1'][t], log['v2'][t], log['v3'][t], v_min, v_max, log['gap12'][t], log['gap23'][t], t_snapshot=t*TS)
+for t in (1, 20, 35, 40, 47, 48):
+    if t < len(log["v1"]):
+        plot_critic_heatmap(
+            log["v1"][t],
+            log["v2"][t],
+            log["v3"][t],
+            v_min,
+            v_max,
+            log["gap12"][t],
+            log["gap23"][t],
+            t_snapshot=t * TS,
+        )
 
-# %%
 obs_batch = np.stack([log['gap12'], log['gap23'], log['v1'], log['v2'], log['v3']], axis=-1).astype(np.float32)
 values = get_values(obs_batch)
 rp = (( (values) - (v_min) )/( (v_max) - (v_min) ))**1
 
-# %%
 t_axs = np.array(range(len(log['gap12'])))*TS
 
 fig, axs = plt.subplots(3, 1, figsize=(5, 8))
@@ -597,5 +511,5 @@ axs[2].set_ylabel("(c)\nFault Proximity", fontsize=12);
 # axs[2].grid()
 plt.tight_layout();
 
-plt.savefig("visor_platoon_simulation.pdf", format="pdf")
+plt.savefig(OUTPUT_DIR / "visor_platoon_simulation.pdf", format="pdf")
 plt.show()
