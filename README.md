@@ -5,8 +5,8 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#case-studies">Case studies</a> &nbsp;·&nbsp;
+  <a href="#main-results">Main results</a> &nbsp;·&nbsp;
   <a href="#notebook-guide">Notebook guide</a> &nbsp;·&nbsp;
-  <a href="#key-findings">Key findings</a> &nbsp;·&nbsp;
   <a href="#method-comparison">Method comparison</a> &nbsp;·&nbsp;
   <a href="#local-setup">Local setup</a>
 </p>
@@ -37,6 +37,85 @@ For JupyterLab, see [Local setup](#local-setup).
 | [Microgrid](case_studies/Microgrid.ipynb) | Relay trip during a false data injection attack | PPO |
 | [Vehicle platoon](case_studies/Platoon.ipynb) | Rear-end collision | PPO |
 
+## Main results
+
+Fault proximity measures how close the system is to a fault under the learned policy. It is not a probability of failure under normal operation.
+
+### Water tank
+
+The two DDPG agents evaluate the same combinations of water level and net flow, each for a different fault.
+
+<table>
+  <tr>
+    <th width="50%">Underflow · Fig. 3(c)</th>
+    <th width="50%">Overflow · Fig. 3(d)</th>
+  </tr>
+  <tr>
+    <td><a href="assets/figures/water-tank-underflow-heatmap.png"><img src="assets/figures/water-tank-underflow-heatmap.png" alt="Underflow proximity by water level and net flow"></a></td>
+    <td><a href="assets/figures/water-tank-overflow-heatmap.png"><img src="assets/figures/water-tank-overflow-heatmap.png" alt="Overflow proximity by water level and net flow"></a></td>
+  </tr>
+  <tr>
+    <td>Underflow proximity is highest when the water level is low and the tank is draining.</td>
+    <td>Overflow proximity is highest when the water level is high and the tank is filling.</td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Key finding · Fig. 4</strong> — The two warnings never overlap during the filling and draining cycle.</summary>
+
+<p align="center"><img src="assets/figures/water-tank-warnings.png" width="680" alt="Water level, DDPG scores and active warnings for a two-second lead time"></p>
+
+</details>
+
+### Microgrid
+
+The white arrows trace the simulated attack in terms of frequency deviation and rate of change of frequency.
+
+<table>
+  <tr>
+    <th width="100%">Fault proximity · Fig. 7(a)</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/figures/microgrid-proximity-heatmap.png"><img src="assets/figures/microgrid-proximity-heatmap.png" width="460" alt="Attack trajectory spiraling outward across the learned fault proximity contours"></a></td>
+  </tr>
+  <tr>
+    <td>As the frequency oscillations grow, the trajectory spirals outward from the nominal operating point into regions of higher fault proximity.</td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Key finding · Fig. 8(a)</strong> — Across 50 attacks, mean fault proximity rises from about 0.5 to 0.9 in the final 2 s.</summary>
+
+<p align="center"><img src="assets/figures/microgrid-trajectories.png" width="680" alt="Individual attack trajectories, mean fault proximity and one standard deviation aligned at the relay trip"></p>
+
+</details>
+
+### Vehicle platoon
+
+The white cross marks the two inter-vehicle spacings. Each heatmap holds the three vehicle speeds fixed at their values at the indicated time.
+
+<table>
+  <tr>
+    <th width="50%">Before braking · 2 s · Fig. 17(a)</th>
+    <th width="50%">After braking begins · 10 s · Fig. 18(a)</th>
+  </tr>
+  <tr>
+    <td><a href="assets/figures/platoon-heatmap-2s.png"><img src="assets/figures/platoon-heatmap-2s.png" alt="Collision proximity at 2 seconds with both spacings near 50 metres"></a></td>
+    <td><a href="assets/figures/platoon-heatmap-10s.png"><img src="assets/figures/platoon-heatmap-10s.png" alt="Collision proximity at 10 seconds as the rear vehicle closes on the middle vehicle"></a></td>
+  </tr>
+  <tr>
+    <td>Both gaps are close to 50 m. The rear vehicle is moving more slowly than the middle vehicle.</td>
+    <td>The rear vehicle is now closing in at nearly 17 m/s. The white cross lies in the region of highest fault proximity.</td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Key finding · Fig. 16(a)</strong> — Of the lead times tested, 7 s gives the lowest equal error rate (about 4%).</summary>
+
+<p align="center"><img src="assets/figures/platoon-thresholds.png" width="680" alt="Calibrated threshold and equal error rate for prediction lead times from 1 to 14 seconds"></p>
+
+</details>
+
 ## Notebook guide
 
 Run the cells in order. Use the notebook's table of contents to find the sections below.
@@ -49,43 +128,6 @@ Run the cells in order. Use the notebook's table of contents to find the section
 | Policy Rollout | Net flow and water level | Frequency response and spectra | Spacings and speeds |
 | Fault Proximity | Level and flow heatmaps | Frequency deviation and its rate of change | Spacing heatmaps at fixed speeds |
 | Calibration | Separate two-second warnings | Thresholds and false alarms | Warning thresholds and lead times |
-
-A higher score means the fault is closer under the learned policy. It is not a probability of failure under normal operation.
-
-## Key findings
-
-<details>
-<summary><strong>Water tank</strong> · When does each warning switch on?</summary>
-
-The tank fills and drains without reaching either boundary. At each water level, the two actors simulate what would happen next. The bottom panel shows the warning for each fault at a two-second horizon.
-
-<p align="center"><img src="assets/figures/water-tank-warnings.png" width="680" alt="Water level, underflow and overflow scores, and the active warning over a 16-second cycle"></p>
-
-**In the notebook:** Follow **Water Level Curves** and **Two-Second Warning Thresholds**, then check **Active Warnings** in **Filling and Draining Cycle**.
-
-</details>
-
-<details>
-<summary><strong>Microgrid</strong> · How does fault proximity change before a relay trip?</summary>
-
-Read the time axis from left to right, with the trip at zero seconds. Each thin line shows one simulated attack. The dark line is the mean and the shaded band spans one standard deviation on either side.
-
-<p align="center"><img src="assets/figures/microgrid-trajectories.png" width="680" alt="Fault proximity across attack trajectories aligned at the relay trip"></p>
-
-**In the notebook:** Compare **Normal Operation** and **Under Attack** in **Multiple Trajectories**. See **Calibration** for warning thresholds and **Detection** for false alarm rates.
-
-</details>
-
-<details>
-<summary><strong>Vehicle platoon</strong> · How does the warning threshold depend on the requested lead time?</summary>
-
-For each lead time, the blue curve gives the threshold at which early and late prediction rates are equal. The orange curve shows that common error rate. In this example, asking for more warning time lowers the threshold.
-
-<p align="center"><img src="assets/figures/platoon-thresholds.png" width="560" alt="Calibrated fault proximity threshold and equal error rate versus predicted time to failure"></p>
-
-**In the notebook:** See **Calibrated Warnings** for a single rollout, **Vehicle Safety Indicators** for the pairwise comparisons and **Evaluation Across Seeds** for the summary.
-
-</details>
 
 ## Method comparison
 
