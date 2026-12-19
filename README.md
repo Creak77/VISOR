@@ -39,11 +39,11 @@ For JupyterLab, see [Local setup](#local-setup).
 
 ## Main results
 
-Fault proximity measures how close the system is to a fault under the learned policy. It is not a probability of failure under normal operation.
+VISOR's fault-proximity measure is derived from an RL value function and represents modeled progression toward failure under a learned fault-seeking policy.
 
 ### Water tank
 
-The two DDPG agents evaluate the same combinations of water level and net flow, each for a different fault.
+The heatmaps show the normalized fault proximity over water level and net flow for the DDPG underflow and overflow agents. In each case, the estimated fault proximity increases monotonically as the system approaches the corresponding failure boundary.
 
 <table>
   <tr>
@@ -60,16 +60,9 @@ The two DDPG agents evaluate the same combinations of water level and net flow, 
   </tr>
 </table>
 
-<details>
-<summary><strong>Key finding</strong> — The warnings indicate whether the tank could empty or overflow within the next two seconds.</summary>
-
-<p align="center"><img src="assets/figures/water-tank-warnings.png" width="680" alt="Water level, DDPG scores and active warnings for a two-second lead time"></p>
-
-</details>
-
 ### Microgrid
 
-The white arrows trace the simulated attack in terms of frequency deviation and rate of change of frequency.
+The white arrows indicate the evolution of the system state during the attack. Initially, the operating point lies near the center of the heatmap, corresponding to nominal operating conditions.
 
 <table>
   <tr>
@@ -79,20 +72,13 @@ The white arrows trace the simulated attack in terms of frequency deviation and 
     <td align="center"><a href="assets/figures/microgrid-proximity-heatmap.png"><img src="assets/figures/microgrid-proximity-heatmap.png" width="460" alt="Attack trajectory spiraling outward across the learned fault proximity contours"></a></td>
   </tr>
   <tr>
-    <td>As the frequency oscillations grow, the trajectory spirals outward from the nominal operating point into regions of higher fault proximity.</td>
+    <td>As the attack progresses, the trajectory moves toward warmer regions of the heatmap, reflecting the increasing proximity to relay activation.</td>
   </tr>
 </table>
 
-<details>
-<summary><strong>Key finding</strong> — After a load change, fault proximity falls back toward baseline; under attack, it rises almost monotonically until the relay trips.</summary>
-
-<p align="center"><img src="assets/figures/microgrid-load-change-and-attack.png" width="470" alt="Fault proximity peaks subside after the load change, then rise into the critical range during the attack"></p>
-
-</details>
-
 ### Vehicle platoon
 
-The white cross marks the two inter-vehicle spacings. Each heatmap holds the three vehicle speeds fixed at their values at the indicated time.
+In each panel, the white cross marks the instantaneous operating point of the platoon. The heatmaps show fault proximity across the two inter-vehicle spacings, with vehicle speeds fixed at their values at the indicated times.
 
 <table>
   <tr>
@@ -104,20 +90,10 @@ The white cross marks the two inter-vehicle spacings. Each heatmap holds the thr
     <td><a href="assets/figures/platoon-heatmap-10s.png"><img src="assets/figures/platoon-heatmap-10s.png" alt="Collision proximity at 10 seconds as the rear vehicle closes on the middle vehicle"></a></td>
   </tr>
   <tr>
-    <td>Both gaps are close to 50 m. The rear vehicle is moving more slowly than the middle vehicle.</td>
-    <td>The rear vehicle is now closing in at nearly 17 m/s. The white cross lies in the region of highest fault proximity.</td>
+    <td>During the initial acceleration phase, fault proximity increases despite the growing inter-vehicle spacing.</td>
+    <td>From 10 s onward, the operating point moves into the region of highest fault proximity and remains there until impact.</td>
   </tr>
 </table>
-
-<details>
-<summary><strong>Key finding</strong> — During the initial acceleration phase, fault proximity increases despite the growing inter-vehicle spacing.</summary>
-
-<p align="center">
-  <img src="assets/figures/platoon-spacing-and-speed.png" width="49%" alt="Both gaps widen as the vehicles accelerate before the lead vehicle brakes">
-  <img src="assets/figures/platoon-proximity-and-confidence.png" width="49%" alt="The four agents report rising fault proximity during acceleration, with the ensemble confidence shown below">
-</p>
-
-</details>
 
 ## Notebook guide
 
