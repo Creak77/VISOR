@@ -11,6 +11,8 @@
   <a href="#local-setup">Local setup</a>
 </p>
 
+VISOR (VIsual Simulation-Oriented fault Reachability explanation) is a framework for fault-proximity prediction and physics-grounded explanation in dynamical industrial systems.
+
 <p align="center">
   <img src="assets/figures/graphical-abstract.png" width="100%" alt="VISOR graphical abstract: agents train in a system model, critics map fault proximity from measurements, and actors simulate possible fault trajectories on demand.">
 </p>
