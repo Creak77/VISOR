@@ -19,7 +19,7 @@ VISOR trains a reinforcement learning agent for each fault mode. The **critic** 
 
 ## Quick start
 
-Start with the [water tank](case_studies/WaterTank.ipynb) to see how two agents track underflow and overflow as the tank fills and drains. Each notebook generates its own data in simulation. No dataset or pretrained model is required.
+Start with the [water tank](case_studies/WaterTank.ipynb), a simple environment where two agents track underflow and overflow as the tank fills and drains. Each notebook generates its own data in simulation. No dataset or pretrained model is required.
 
 **To run your own copy in Colab:**
 
@@ -47,8 +47,8 @@ The two DDPG agents evaluate the same combinations of water level and net flow, 
 
 <table>
   <tr>
-    <th width="50%">Underflow · Fig. 3(c)</th>
-    <th width="50%">Overflow · Fig. 3(d)</th>
+    <th width="50%">Underflow</th>
+    <th width="50%">Overflow</th>
   </tr>
   <tr>
     <td><a href="assets/figures/water-tank-underflow-heatmap.png"><img src="assets/figures/water-tank-underflow-heatmap.png" alt="Underflow proximity by water level and net flow"></a></td>
@@ -61,7 +61,7 @@ The two DDPG agents evaluate the same combinations of water level and net flow, 
 </table>
 
 <details>
-<summary><strong>Key finding · Fig. 4</strong> — The two warnings never overlap during the filling and draining cycle.</summary>
+<summary><strong>Key finding</strong> — The two warnings never overlap during the filling and draining cycle.</summary>
 
 <p align="center"><img src="assets/figures/water-tank-warnings.png" width="680" alt="Water level, DDPG scores and active warnings for a two-second lead time"></p>
 
@@ -73,7 +73,7 @@ The white arrows trace the simulated attack in terms of frequency deviation and 
 
 <table>
   <tr>
-    <th width="100%">Fault proximity · Fig. 7(a)</th>
+    <th width="100%">Fault proximity</th>
   </tr>
   <tr>
     <td align="center"><a href="assets/figures/microgrid-proximity-heatmap.png"><img src="assets/figures/microgrid-proximity-heatmap.png" width="460" alt="Attack trajectory spiraling outward across the learned fault proximity contours"></a></td>
@@ -84,7 +84,7 @@ The white arrows trace the simulated attack in terms of frequency deviation and 
 </table>
 
 <details>
-<summary><strong>Key finding · Fig. 8(a)</strong> — Across 50 attacks, mean fault proximity rises from about 0.5 to 0.9 in the final 2 s.</summary>
+<summary><strong>Key finding</strong> — Across 50 attacks, mean fault proximity rises from about 0.5 to 0.9 in the final 2 s.</summary>
 
 <p align="center"><img src="assets/figures/microgrid-trajectories.png" width="680" alt="Individual attack trajectories, mean fault proximity and one standard deviation aligned at the relay trip"></p>
 
@@ -96,8 +96,8 @@ The white cross marks the two inter-vehicle spacings. Each heatmap holds the thr
 
 <table>
   <tr>
-    <th width="50%">Before braking · 2 s · Fig. 17(a)</th>
-    <th width="50%">After braking begins · 10 s · Fig. 18(a)</th>
+    <th width="50%">Before braking · 2 s</th>
+    <th width="50%">After braking begins · 10 s</th>
   </tr>
   <tr>
     <td><a href="assets/figures/platoon-heatmap-2s.png"><img src="assets/figures/platoon-heatmap-2s.png" alt="Collision proximity at 2 seconds with both spacings near 50 metres"></a></td>
@@ -110,7 +110,7 @@ The white cross marks the two inter-vehicle spacings. Each heatmap holds the thr
 </table>
 
 <details>
-<summary><strong>Key finding · Fig. 16(a)</strong> — Of the lead times tested, 7 s gives the lowest equal error rate (about 4%).</summary>
+<summary><strong>Key finding</strong> — Of the lead times tested, 7 s gives the lowest equal error rate (about 4%).</summary>
 
 <p align="center"><img src="assets/figures/platoon-thresholds.png" width="680" alt="Calibrated threshold and equal error rate for prediction lead times from 1 to 14 seconds"></p>
 
