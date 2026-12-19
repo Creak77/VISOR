@@ -61,7 +61,7 @@ The two DDPG agents evaluate the same combinations of water level and net flow, 
 </table>
 
 <details>
-<summary><strong>Key finding</strong> — VISOR calibrates separate underflow and overflow warnings to the same two-second lead time.</summary>
+<summary><strong>Key finding</strong> — The warnings indicate whether the tank could empty or overflow within the next two seconds.</summary>
 
 <p align="center"><img src="assets/figures/water-tank-warnings.png" width="680" alt="Water level, DDPG scores and active warnings for a two-second lead time"></p>
 
@@ -84,7 +84,7 @@ The white arrows trace the simulated attack in terms of frequency deviation and 
 </table>
 
 <details>
-<summary><strong>Key finding</strong> — VISOR shows the grid recovering after a load change but moving toward a relay trip under attack.</summary>
+<summary><strong>Key finding</strong> — After a load change, fault proximity falls back toward baseline; under attack, it rises almost monotonically until the relay trips.</summary>
 
 <p align="center"><img src="assets/figures/microgrid-load-change-and-attack.png" width="470" alt="Fault proximity peaks subside after the load change, then rise into the critical range during the attack"></p>
 
@@ -110,7 +110,7 @@ The white cross marks the two inter-vehicle spacings. Each heatmap holds the thr
 </table>
 
 <details>
-<summary><strong>Key finding</strong> — VISOR detects rising fault proximity during acceleration even as the gaps between vehicles widen.</summary>
+<summary><strong>Key finding</strong> — During the initial acceleration phase, fault proximity increases despite the growing inter-vehicle spacing.</summary>
 
 <p align="center">
   <img src="assets/figures/platoon-spacing-and-speed.png" width="49%" alt="Both gaps widen as the vehicles accelerate before the lead vehicle brakes">
