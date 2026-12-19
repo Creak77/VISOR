@@ -6,7 +6,7 @@
   <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
   <a href="#case-studies">Case studies</a> &nbsp;·&nbsp;
   <a href="#notebook-guide">Notebook guide</a> &nbsp;·&nbsp;
-  <a href="#example-results">Example results</a> &nbsp;·&nbsp;
+  <a href="#key-findings">Key findings</a> &nbsp;·&nbsp;
   <a href="#method-comparison">Method comparison</a> &nbsp;·&nbsp;
   <a href="#local-setup">Local setup</a>
 </p>
@@ -23,7 +23,7 @@ Start with the [water tank](case_studies/WaterTank.ipynb) to see how two agents 
 
 **To run your own copy in Colab:**
 
-1. Select a notebook name or badge below, then choose **Download raw file** on GitHub.
+1. Select a case study below, then choose **Download raw file** on GitHub.
 2. In Google Colab, choose **File → Upload notebook** and select the downloaded `.ipynb` file.
 3. Choose **Runtime → Run all**. To try the simulator before training, stop after **Environment Check: Manual Rollout**.
 
@@ -31,13 +31,11 @@ For JupyterLab, see [Local setup](#local-setup).
 
 ## Case studies
 
-Each badge opens the notebook file on GitHub, not a Colab session.
-
-| Case study | Fault scenario | RL algorithm | Notebook on GitHub |
-| :--- | :--- | :--- | :---: |
-| [Water tank](case_studies/WaterTank.ipynb) | Underflow and overflow | PPO, DDPG | [![Water tank notebook on GitHub](assets/figures/colab-badge.svg)](case_studies/WaterTank.ipynb "Download WaterTank.ipynb on GitHub") |
-| [Microgrid](case_studies/Microgrid.ipynb) | Relay trip during a false data injection attack | PPO | [![Microgrid notebook on GitHub](assets/figures/colab-badge.svg)](case_studies/Microgrid.ipynb "Download Microgrid.ipynb on GitHub") |
-| [Vehicle platoon](case_studies/Platoon.ipynb) | Rear-end collision | PPO | [![Vehicle platoon notebook on GitHub](assets/figures/colab-badge.svg)](case_studies/Platoon.ipynb "Download Platoon.ipynb on GitHub") |
+| Case study | Fault scenario | RL algorithm |
+| :--- | :--- | :--- |
+| [Water tank](case_studies/WaterTank.ipynb) | Underflow and overflow | PPO, DDPG |
+| [Microgrid](case_studies/Microgrid.ipynb) | Relay trip during a false data injection attack | PPO |
+| [Vehicle platoon](case_studies/Platoon.ipynb) | Rear-end collision | PPO |
 
 ## Notebook guide
 
@@ -54,7 +52,7 @@ Run the cells in order. Use the notebook's table of contents to find the section
 
 A higher score means the fault is closer under the learned policy. It is not a probability of failure under normal operation.
 
-## Example results
+## Key findings
 
 <details>
 <summary><strong>Water tank</strong> · When does each warning switch on?</summary>
