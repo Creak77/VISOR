@@ -27,7 +27,8 @@ Start with the [water tank](case_studies/WaterTank.ipynb), a simple environment 
 
 1. Select a case study below, then choose **Download raw file** on GitHub.
 2. In Google Colab, choose **File → Upload notebook** and select the downloaded `.ipynb` file.
-3. Choose **Runtime → Run all**. To try the simulator before training, stop after **Environment Check: Manual Rollout**.
+3. To try the environment before training, run the cells through **Environment Check: Manual Rollout**.
+4. To run the complete experiment, choose **Runtime → Run all**.
 
 For JupyterLab, see [Local setup](#local-setup).
 
@@ -130,7 +131,7 @@ Run the cells in order. Use the notebook's table of contents to find the section
 
 ## Local setup
 
-From the repository root, create a Python 3.11 environment and start JupyterLab:
+From the repository root, create a Python 3.11 environment, install the dependencies listed in [`requirements.txt`](requirements.txt) and start JupyterLab:
 
 ```bash
 python3.11 -m venv .venv
